@@ -25,7 +25,27 @@ def read_roster(path):
     跳过全空行；结束时用 workbook.close() 关闭。
     """
     # TODO 13
-    raise NotImplementedError("TODO 13：read_roster 尚未实现")
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    try:
+        rows = workbook["报名"].iter_rows(values_only=True)
+        headers = next(rows)
+
+        records = []
+        for row_no, row in enumerate(rows, start=2):
+            # 全空行：所有单元格都是 None 或纯空白
+            if all(v is None or str(v).strip() == "" for v in row):
+                continue
+
+            # 非空行：保留其中的 None 单元格，不做过滤
+            record = dict(zip(headers, row))
+            record["source"] = f"{path.name} 工作表 报名 第 {row_no} 行"
+            records.append(record)
+
+        return records
+    finally:
+        workbook.close()
+
+    # raise NotImplementedError("TODO 13：read_roster 尚未实现")
 
 
 def read_events(path):
@@ -40,7 +60,39 @@ def read_events(path):
     没有读到任何项目行时抛出 ValueError。
     """
     # TODO 14
-    raise NotImplementedError("TODO 14：read_events 尚未实现")
+    document = Document(path)
+    # 全部段落文字拼接后交给parse_rules()
+    text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    rules = parse_rules(text)
+    rows = []
+    for table_no, table in enumerate(document.tables, start=1):
+        headers = None
+        for row_no, row in enumerate(table.rows, start=1):
+            cells = [cell.text.strip() for cell in row.cells]
+
+            # 全空行跳过，既可能是表头前的空行，也可能是数据中的空行
+            if all(cell == "" for cell in cells):
+                continue
+            # 还没有表头：首个非空行就是表头
+            if headers is None:
+                headers = cells
+                if "项目编号" not in headers:
+                    # 不含项目编号 → 整张表不是项目设置表，跳出内层循环
+                    break
+                # 含项目编号 → 表头已确定，继续读数据行
+                continue
+
+            # 数据行：保留 None/空单元格，按表头组成字典
+            record = dict(zip(headers, cells))
+            record["source"] = f"{path.name} 表 {table_no} 第 {row_no} 行"
+            rows.append(record)
+
+    if not rows:
+        raise ValueError("没有读到任何项目行")
+
+    return rows, rules
+
+    # raise NotImplementedError("TODO 14：read_events 尚未实现")
 
 
 def read_pdf_text(path):
@@ -53,7 +105,25 @@ def read_pdf_text(path):
     每页正文交给 parse_announcement()，再把每条成绩行换成统一的中文字段。
     """
     # TODO 15
-    raise NotImplementedError("TODO 15：read_pdf_text 尚未实现")
+    records = []
+    with path.open('rb') as stream:
+        reader = PdfReader(stream)
+        for page_no, page in enumerate(reader.pages, start=1):
+            text = page.extract_text() or ""
+
+            report = parse_announcement(text)
+            for item in report["results"]:
+                records.append(
+                    {
+                        "学号": item["student_id"],
+                        "项目": report["event"],
+                        "成绩": item["result"],
+                        "source": f"{path.name} 第 {page_no} 页 第 {item['line']} 行",
+                    }
+                )
+    return records
+
+    # raise NotImplementedError("TODO 15：read_pdf_text 尚未实现")
 
 
 def read_pdf_table(path):
@@ -65,7 +135,31 @@ def read_pdf_table(path):
     每个表格是单元格列表的列表。首个非空行作表头，其余行组成带 source 的字典。
     """
     # TODO 16
-    raise NotImplementedError("TODO 16：read_pdf_table 尚未实现")
+    records = []
+    with pdfplumber.open(path) as pdf:
+        for page_no, page in enumerate(pdf.pages, start=1):
+            for table_no, table in enumerate(page.extract_tables() or [], start=1):
+                headers = None
+                for row_no, row in enumerate(table, start=1):
+                    # PDF 表格空单元格可能是 None，统一转成去空白的字符串
+                    cells = [
+                        "" if cell is None else str(cell).strip()
+                        for cell in row
+                    ]
+                    if not any(cells):
+                        continue
+                    # 首个非空行作表头，跳过不计入数据行
+                    if headers is None:
+                        headers = cells
+                        continue
+                    record = dict(zip(headers, cells))
+                    record["source"] = (
+                        f"{path.name} 第 {page_no} 页 表 {table_no} 第 {row_no} 行"
+                    )
+                    records.append(record)
+    return records
+
+    # raise NotImplementedError("TODO 16：read_pdf_table 尚未实现")
 
 
 def read_csv(path):
