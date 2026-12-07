@@ -61,7 +61,10 @@ def is_student_id(text):
     提示：先把 text 转成字符串并去掉首尾空白，再用 STUDENT_ID.fullmatch() 判断。
     """
     # TODO 8
-    raise NotImplementedError("TODO 8：is_student_id 尚未实现")
+    cleaned = str(text).strip()
+    return bool(STUDENT_ID.fullmatch(cleaned))
+
+    # raise NotImplementedError("TODO 8：is_student_id 尚未实现")
 
 
 def parse_result_text(text):
@@ -75,7 +78,44 @@ def parse_result_text(text):
     秒和米后面的数字拼成 "整数.小数" 后再用 float() 转换。
     """
     # TODO 9
-    raise NotImplementedError("TODO 9：parse_result_text 尚未实现")
+    if text is None:
+        raise ValueError("成绩不能为空")
+    cleaned = str(text).strip()
+    if not cleaned:
+        raise ValueError("成绩不能为空")
+
+    m1 = PLAIN_NUMBER.fullmatch(cleaned)
+    m2 = MINUTE_SECOND.fullmatch(cleaned)
+    m3 = CHINESE_SECOND.fullmatch(cleaned)
+    m4 = CHINESE_METER.fullmatch(cleaned)
+
+    # 按命中的格式换算为统一浮点数（秒或米）
+    if m1:
+        value = float(cleaned)
+    elif m2:
+        minutes = int(m2.group("minutes"))
+        sec = m2.group("seconds")
+        frac = m2.group("fraction")  # 小数部分可选，缺失时为 None
+        # 有小数拼成 "秒.小数"，无小数直接转 float
+        seconds = float(f"{sec}.{frac}") if frac else float(sec)
+        value = minutes * 60 + seconds
+    elif m3:
+        # 分钟部分可选，缺失时按 0 分钟处理
+        minutes = int(m3.group("minutes")) if m3.group("minutes") else 0
+        # 小数按十进制拼接：11秒8 -> "11.8" -> 11.8
+        seconds = float(f"{m3.group('seconds')}.{m3.group('fraction')}")
+        value = minutes * 60 + seconds
+    elif m4:
+        value = float(f"{m4.group('meters')}.{m4.group('fraction')}")
+    else:
+        raise ValueError(f"无法识别成绩：{text}")
+
+        # 正则只校验格式，这里拦截 0 或非正数
+    if value <= 0:
+        raise ValueError(f"成绩必须大于 0：{text}")
+    return value
+
+    # raise NotImplementedError("TODO 9：parse_result_text 尚未实现")
 
 
 def parse_rules(text):
@@ -88,7 +128,30 @@ def parse_rules(text):
     用 RULE_POINTS.finditer() 逐个取出名次和积分，组成 {int: int} 字典。
     """
     # TODO 10
-    raise NotImplementedError("TODO 10：parse_rules 尚未实现")
+    m = RULE_DATE.search(text)
+    if m is None:
+        raise ValueError("缺少比赛日期")
+
+    # 取出date分组，用date.fromisoformat()校验
+    date_text = m.group("date")
+    try:
+        date.fromisoformat(date_text)
+    except ValueError as error:
+        raise ValueError("比赛日期不存在") from error
+
+    # 遍历所有积分规则，rank / points 转 int 存入字典
+    points = {}
+    for match in RULE_POINTS.finditer(text):
+        rank = int(match.group("rank"))
+        points[rank] = int(match.group("points"))
+
+    # 一条积分规则都没有
+    if not points:
+        raise ValueError("缺少积分规则")
+
+    return {"比赛日期": date_text, "积分": points}
+
+    # raise NotImplementedError("TODO 10：parse_rules 尚未实现")
 
 
 def parse_announcement(text):
@@ -103,7 +166,27 @@ def parse_announcement(text):
     命中时把 groupdict() 和行号 line 放进结果列表。
     """
     # TODO 11
-    raise NotImplementedError("TODO 11：parse_announcement 尚未实现")
+    text = re.sub(r"[\t\u00a0]+", " ", text)
+    # 找项目名称
+    m = ANNOUNCEMENT_EVENT.search(text)
+    if m is None:
+        raise ValueError("缺少项目名称")
+
+    event = m.group("event")
+
+    # 逐行匹配成绩行
+    results = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        line = line.strip()
+        m = ANNOUNCEMENT_LINE.fullmatch(line)
+        if m is None:
+            continue
+        record = m.groupdict()
+        record["line"] = line_no
+        results.append(record)
+
+    return {"event": event, "results": results}
+    # raise NotImplementedError("TODO 11：parse_announcement 尚未实现")
 
 
 def parse_notice(text):
@@ -114,7 +197,19 @@ def parse_notice(text):
     提示：逐行用 NOTICE_LINE.fullmatch()，命中时把 groupdict() 和行号 line 放进列表。
     """
     # TODO 12
-    raise NotImplementedError("TODO 12：parse_notice 尚未实现")
+    results = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        line = line.strip()
+        m = NOTICE_LINE.fullmatch(line)
+        if m is None:
+            continue
+        record = m.groupdict()
+        record["line"] = line_no
+        results.append(record)
+
+    return results
+
+    # raise NotImplementedError("TODO 12：parse_notice 尚未实现")
 
 
 def parse_log(path):
