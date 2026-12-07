@@ -28,7 +28,18 @@ class Event:
         否则用 float() 转换，转换失败或结果不大于 0 时抛出 ValueError。
         """
         # TODO 1
-        raise NotImplementedError("TODO 1：set_record 尚未实现")
+        if value is None or str(value).strip() == '':
+            self.__record = None
+            return
+        try:
+            record = float(value)
+        except ValueError as error:
+            raise ValueError(f"校纪录必须是数字：{value}") from error
+        if record <= 0:
+            raise ValueError("校纪录必须是正数")
+        self.__record = record
+
+        # raise NotImplementedError("TODO 1：set_record 尚未实现")
 
     def sort_desc(self):
         """抽象方法：按成绩排序时是否降序。由子类实现。"""
@@ -60,7 +71,23 @@ class Event:
         创建对象时依次传入项目编号、项目名称、性别、单位和校纪录。
         """
         # TODO 6
-        raise NotImplementedError("TODO 6：create 尚未实现")
+        category = row["类别"].strip()
+        if category == "径赛":
+            event_cls = TrackEvent
+        elif category == "田赛":
+            event_cls = FieldEvent
+        else:
+            raise ValueError(f"未知的项目类别：{category}")
+
+        return event_cls(
+            row["项目编号"],
+            row["项目名称"],
+            row["性别"],
+            row["单位"],
+            row["校纪录"],
+        )
+
+        # raise NotImplementedError("TODO 6：create 尚未实现")
 
     @staticmethod
     def points_for_rank(rank, points_rule):
@@ -69,7 +96,9 @@ class Event:
         提示：points_rule 是 {名次: 积分} 字典，用 dict.get(名次, 0)。
         """
         # TODO 7
-        raise NotImplementedError("TODO 7：points_for_rank 尚未实现")
+        return points_rule.get(rank, 0)
+
+        # raise NotImplementedError("TODO 7：points_for_rank 尚未实现")
 
 
 class TrackEvent(Event):
@@ -80,12 +109,14 @@ class TrackEvent(Event):
     def sort_desc(self):
         """重写父类方法：径赛按成绩升序排列，返回 False。"""
         # TODO 2
-        raise NotImplementedError("TODO 2：sort_desc 尚未实现")
+        return False
+        # raise NotImplementedError("TODO 2：sort_desc 尚未实现")
 
     def is_better(self, value, other):
         """重写父类方法：径赛成绩越小越好，返回 value < other 的比较结果。"""
         # TODO 3
-        raise NotImplementedError("TODO 3：is_better 尚未实现")
+        return value < other
+        # raise NotImplementedError("TODO 3：is_better 尚未实现")
 
     def format_value(self, value):
         """选做：把秒数显示成“分秒”文字，不足一分钟时只显示秒。
@@ -106,12 +137,14 @@ class FieldEvent(Event):
     def sort_desc(self):
         """重写父类方法：田赛按成绩降序排列，返回 True。"""
         # TODO 4
-        raise NotImplementedError("TODO 4：sort_desc 尚未实现")
+        return True
+        # raise NotImplementedError("TODO 4：sort_desc 尚未实现")
 
     def is_better(self, value, other):
         """重写父类方法：田赛成绩越大越好，返回 value > other 的比较结果。"""
         # TODO 5
-        raise NotImplementedError("TODO 5：is_better 尚未实现")
+        return value > other
+        # raise NotImplementedError("TODO 5：is_better 尚未实现")
 
 
 class Athlete:
